@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>King of the Cards</title>
+    <style>
+        :root {
+            --bg-color: #0a0a0a;
+            --table-green: #1a4a28;
+            --gold: #d4af37;
+            --blood-red: #8a0303;
+            --crt-line: rgba(255, 255, 255, 0.05);
+            --text-light: #e0e0e0;
+            --font-main: 'Courier New', Courier, monospace;
+            --font-ui: 'Trebuchet MS', sans-serif;
+        }
+
+        * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-light);
+            font-family: var(--font-main);
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            perspective: 1000px;
+        }
+
+        /* CRT Effect */
+        #crt-filter {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none;
+            z-index: 999;
+            opacity: 0.8;
+            animation: flicker 0.15s infinite;
+        }
+
+        @keyframes flicker {
+            0% { opacity: 0.75; }
+            50% { opacity: 0.85; }
+            100% { opacity: 0.75; }
+        }
+
+        /* Screen Shake */
+        .shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+        .shake-heavy { animation: shake-heavy 0.6s cubic-bezier(.36,.07,.19,.97) both; }
+        
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 2px, 0); }
+            20%, 80% { transform: translate3d(4px, -2px, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 4px, 0); }
+            40%, 60% { transform: translate3d(6px, -4px, 0); }
+        }
+        @keyframes shake-heavy {
+            10%, 90% { transform: translate3d(-5px, 5px, 0) scale(1.02); }
+            20%, 80% { transform: translate3d(10px, -5px, 0) scale(1.02); }
+            30%, 50%, 70% { transform: translate3d(-15px, 10px, 0) scale(1.05); }
+            40%, 60% { transform: translate3d(15px, -10px, 0) scale(1.05); }
+        }
+
+        /* Screens */
+        .screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle at center, #111 0%, #000 100%);
+        }
+        .active { display: flex; }
+
+        h1, h2, h3 { font-family: var(--font-ui); text-transform: uppercase; letter-spacing: 2px; text-shadow: 2px 2px 0px var(--blood-red); }
+        
+        button {
+            background: linear-gradient(to bottom, #333, #111);
+            color: var(--gold);
+            border: 2px solid var(--gold);
+            padding: 15px 30px;
+            margin: 10px;
+            font-size: 1.2rem;
+            font-family: var(--font-ui);
+            text-transform: uppercase;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(212, 175, 55, 0.2);
+            transition: all 0.2s;
+        }
+        button:hover { background: var(--blood-red); color: white; transform: scale(1.1); box-shadow: 0 0 20px var(--blood-red); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; border-color: #555; color: #555;}
+
+        /* Title Screen */
+        #title-title { font-size: 5rem; margin-bottom: 2rem; text-align: center; animation: pulse 2s infinite; }
+        .subtitle { font-size: 1.5rem; color: #aaa; margin-bottom: 3rem; font-style: italic; }
+
+        @keyframes pulse {
+            0% { text-shadow: 0 0 10px var(--blood-red), 2px 2px 0px var(--blood-red); }
+            50% { text-shadow: 0 0 30px var(--gold), 4px 4px 0px var(--blood-red); transform: scale(1.02); }
+            100% { text-shadow: 0 0 10px var(--blood-red), 2px 2px 0px var(--blood-red); }
+        }
+
+        /* Character Select */
+        .char-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .char-card { border: 2px solid #444; padding: 10px; text-align: center; cursor: pointer; transition: 0.3s; background: #111; }
+        .char-card:hover { border-color: var(--gold); transform: translateY(-5px); }
+        .char-card.locked { opacity: 0.3; filter: grayscale(100%); cursor: not-allowed; }
+        .char-avatar { width: 100px; height: 100px; background: #222; margin: 0 auto 10px; border: 1px solid #555; display: flex; align-items: center; justify-content: center; font-size: 3rem;}
+
+        /* Poker Table */
+        #poker-screen { background: radial-gradient(circle at center, #1a1a1a 0%, #000 100%); }
+        .poker-table-area {
+            width: 800px; height: 400px;
+            background: radial-gradient(ellipse at center, var(--table-green) 0%, #0a2010 100%);
+            border: 15px solid #3e2723; /* Dark Wood */
+            border-radius: 200px;
+            position: relative;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.8), 0 10px 30px rgba(0,0,0,0.9);
+            display: flex; justify-content: center; align-items: center;
+        }
+
+        /* Cards */
+        .card {
+            width: 60px; height: 85px;
+            background: white; border-radius: 5px;
+            display: inline-flex; justify-content: center; align-items: center;
+            font-size: 24px; font-weight: bold; margin: 0 5px;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+            position: relative;
+            transition: transform 0.3s;
+        }
+        .card.red { color: #d00; }
+        .card.black { color: #111; }
+        .card.hidden { background: repeating-linear-gradient(45deg, #8a0303, #8a0303 10px, #fff 10px, #fff 20px); color: transparent; border: 2px solid white; }
+        .card-anim { animation: dealCard 0.5s ease-out forwards; }
+
+        @keyframes dealCard {
+            0% { transform: translateY(-200px) rotate(-180deg) scale(0); opacity: 0; }
+            100% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+        }
+
+        /* Entities on Table */
+        .player-area, .enemy-area { position: absolute; display: flex; flex-direction: column; align-items: center; }
+        .player-area { bottom: -60px; }
+        .enemy-area { top: -80px; }
+        .community-cards { display: flex; position: absolute; z-index: 10;}
+        .pot-display { position: absolute; top: 30%; font-size: 1.5rem; color: var(--gold); font-weight: bold; text-shadow: 2px 2px 0 #000; background: rgba(0,0,0,0.6); padding: 5px 15px; border-radius: 10px; border: 1px solid var(--gold);}
+
+        .info-box {
+            background: rgba(0, 0, 0, 0.8); border: 2px solid var(--gold);
+            padding: 10px; border-radius: 5px; text-align: center;
+            min-width: 150px;
+        }
+        .name { color: var(--gold); font-weight: bold; font-family: var(--font-ui); text-transform: uppercase; }
+        .chips { color: #88ff88; font-size: 1.2rem; }
+        .action-text { color: #aaa; font-style: italic; min-height: 20px;}
+
+        /* Controls */
+        .controls { position: absolute; bottom: 20px; right: 20px; display: flex; gap: 10px; }
+        
+        /* Dialogue Box */
+        #dialogue-box {
+            position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%);
+            width: 600px; background: rgba(10, 10, 10, 0.95);
+            border: 3px solid var(--blood-red); border-radius: 10px;
+            padding: 20px; color: white; display: none;
+            box-shadow: 0 0 20px var(--blood-red); z-index: 50;
+        }
+        #dialogue-speaker { font-weight: bold; color: var(--gold); margin-bottom: 5px; font-size: 1.2rem; text-transform: uppercase;}
+        #dialogue-text { font-size: 1.1rem; }
+
+        /* Dramatic Announcements */
+        #dramatic-text {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 6rem; font-family: var(--font-ui); font-weight: bold;
+            color: var(--gold); text-shadow: 5px 5px 0 var(--blood-red), 0 0 30px var(--gold);
+            opacity: 0; pointer-events: none; z-index: 100; text-align: center;
+        }
+        .dramatic-anim { animation: smash 2s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes smash {
+            0% { transform: translate(-50%, -50%) scale(5); opacity: 0; }
+            20% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            80% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+        }
+
+        /* Particle Canvas */
+        #fx-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+
+        /* Minigames */
+        #minigame-container { width: 800px; height: 400px; background: #222; border: 5px solid #555; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; font-family: var(--font-ui);}
+        .mg-player, .mg-boss { position: absolute; width: 50px; height: 50px; background: white; display: flex; justify-content: center; align-items: center; font-size: 2rem;}
+        .mg-player { background: #44f; left: 50px; }
+        .mg-boss { background: var(--blood-red); right: 50px; }
+        #mg-ui { position: absolute; top: 10px; width: 100%; text-align: center; color: white; font-size: 1.5rem; }
+
+        /* Sliders */
+        .slider-container { margin: 20px; text-align: center; }
+        input[type=range] { -webkit-appearance: none; width: 200px; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 20px; width: 20px; background: var(--gold); cursor: pointer; border-radius: 50%; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 8px; cursor: pointer; background: #444; border-radius: 4px; }
+
+    </style>
+</head>
+<body>
+    <div id="crt-filter"></div>
+    <canvas id="fx-canvas"></canvas>
+
+    <!-- Title Screen -->
+    <div id="title-screen" class="screen active">
+        <h1 id="title-title">KING OF THE CARDS</h1>
+        <div class="subtitle">"Leave the gun. Take the chips."</div>
+        <button onclick="changeScreen('ladder-screen')">Start Tournament</button>
+        <button onclick="changeScreen('options-screen')">Options</button>
+        <button onclick="changeScreen('gallery-screen')">The Syndicate (Bios)</button>
+        <div style="position:absolute; bottom: 10px; color: #555; font-size: 0.8rem;">Enter the Konami Code for a secret...</div>
+    </div>
+
+    <!-- Options Screen -->
+    <div id="options-screen" class="screen">
+        <h2>Operations Room</h2>
+        <div class="slider-container">
+            <label>Master Volume: <span id="vol-val">50</span>%</label><br>
+            <input type="range" id="vol-slider" min="0" max="100" value="50" oninput="updateVolume(this.value)">
+        </div>
+        <button onclick="toggleCRT()">Toggle CRT Filter</button>
+        <button onclick="clearSave()">Wipe Record (Clear Save)</button>
+        <button onclick="changeScreen('title-screen')">Back to Lobby</button>
+    </div>
+
+    <!-- Ladder Select -->
+    <div id="ladder-screen" class="screen">
+        <h2>Select Your Turf</h2>
+        <div class="char-grid" style="margin-bottom: 2rem;">
+            <button onclick="startLadder('easy')" style="border-color: #4CAF50;">Easy<br><span style="font-size:0.8rem">The Back Alley</span></button>
+            <button onclick="startLadder('medium')" style="border-color: #FF9800;">Medium<br><span style="font-size:0.8rem">The Casino Floor</span></button>
+            <button id="hard-ladder-btn" onclick="startLadder('hard')" style="border-color: #F44336;">Hard<br><span style="font-size:0.8rem">The Penthouse</span></button>
+        </div>
+        <button onclick="changeScreen('title-screen')">Retreat</button>
+    </div>
+
+    <!-- Character Select (Triggers after Ladder Select) -->
+    <div id="char-select-screen" class="screen">
+        <h2>Choose Your Goon</h2>
+        <div class="char-grid" id="roster"></div>
+        <button onclick="changeScreen('ladder-screen')" style="margin-top:20px;">Back</button>
+    </div>
+
+    <!-- Poker Table Screen -->
+    <div id="poker-screen" class="screen">
+        <div id="dramatic-text"></div>
+        <div class="poker-table-area">
+            <!-- Enemy -->
+            <div class="enemy-area">
+                <div class="info-box">
+                    <div class="name" id="enemy-name">Don Cannoli</div>
+                    <div class="chips">$<span id="enemy-chips">1000</span></div>
+                    <div class="action-text" id="enemy-action"></div>
+                </div>
+                <div id="enemy-cards" style="display:flex; margin-top:10px;"></div>
+            </div>
+
+            <!-- Pot & Community -->
+            <div class="pot-display">POT: $<span id="pot-amount">0</span></div>
+            <div class="community-cards" id="community-cards"></div>
+
+            <!-- Player -->
+            <div class="player-area">
+                <div id="player-cards" style="display:flex; margin-bottom:10px;"></div>
+                <div class="info-box">
+                    <div class="name" id="player-name">Player</div>
+                    <div class="chips">$<span id="player-chips">1000</span></div>
+                    <div class="action-text" id="player-action"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="dialogue-box">
+            <div id="dialogue-speaker">Boss</div>
+            <div id="dialogue-text">"You call that a bet?"</div>
+        </div>
+
+        <div class="controls" id="poker-controls" style="display:none;">
+            <button id="btn-fold" onclick="playerAction('fold')">Fold</button>
+            <button id="btn-call" onclick="playerAction('call')">Call</button>
+            <button id="btn-raise" onclick="playerAction('raise')">Raise</button>
+            <input type="range" id="raise-slider" min="0" max="100" style="display:none;">
+        </div>
+    </div>
+
+    <!-- Minigame Screen (Boss Finishes) -->
+    <div id="minigame-screen" class="screen">
+        <h2>Boss Refuses to Pay!</h2>
+        <div id="minigame-container">
+            <div id="mg-ui">Mash 'SPACE' to exact revenge!</div>
+            <div class="mg-player" id="mg-p">👊</div>
+            <div class="mg-boss" id="mg-b">😨</div>
+        </div>
+        <button id="mg-next-btn" style="display:none; position:absolute; bottom:20px;" onclick="endLadder()">Claim the Title</button>
+    </div>
+
+    <!-- Gallery Screen -->
+    <div id="gallery-screen" class="screen">
+        <h2>The Syndicate</h2>
+        <div id="bios-list" style="max-height: 60vh; overflow-y: auto; width: 80%; background: #111; padding: 20px; border: 2px solid var(--gold);"></div>
+        <button onclick="changeScreen('title-screen')" style="margin-top:20px;">Back</button>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           DATA & CONFIGURATION
+           ========================================================================== */
+        const SUITS = ['♠', '♥', '♦', '♣'];
+        const VALUES = ['2', '3', '4', '5', '6', '7', '8', '9', 'T', 'J', 'Q', 'K', 'A'];
+
+        const CHARACTERS = [
+            { id: 'c1', name: "Johnny 'Snake-Eyes'", icon: '🐍', bio: "A low-level grifter with a knack for drawing out hands.", locked: false },
+            { id: 'c2', name: "Tony 'The Thumb'", icon: '👍', bio: "Breaks thumbs, builds chip stacks.", locked: false },
+            { id: 'c3', name: "Frankie Fast-Hands", icon: '🃏', bio: "Banned from 14 casinos. Underground is his only home.", locked: false },
+            { id: 'c4', name: "Vito 'The Vault'", icon: '🏦', bio: "Never bluffs. Never smiles. Never folds pre-flop.", locked: false },
+            { id: 'c5', name: "Sammy Cigars", icon: '🚬', bio: "Always smoking. The ash falls only when he hits the river.", locked: false },
+            { id: 'c6', name: "Lucky Luigi", icon: '🍀', bio: "Doesn't know the rules of poker, but keeps winning anyway.", locked: false },
+            { id: 'u1', name: "Joey 'The Brawler'", icon: '🥊', bio: "Beat the Easy circuit. Thinks poker is a combat sport.", locked: true, unlockReq: 'easy' },
+            { id: 'u2', name: "Jimmy 'The Wheel'", icon: '🚗', bio: "Beat the Medium circuit. Professional getaway driver.", locked: true, unlockReq: 'medium' },
+            { id: 'u3', name: "The Godfather", icon: '👑', bio: "Undisputed King of the Cards.", locked: true, unlockReq: 'hard' },
+            { id: 'cheat', name: "Tommy Vercetti", icon: '🌴', bio: "Wait, wrong game universe?", locked: true, unlockReq: 'cheat' }
+        ];
+
+        const LADDERS = {
+            easy: [
+                { name: "Paulie Peanuts", bank: 500, aggro: 0.2, bluff: 0.1, quotes: ["I'm just here for the free drinks.", "My mom says I'm good at Go Fish.", "You're raising? Mamma mia!"] },
+                { name: "Vinny Two-Pair", bank: 1000, aggro: 0.4, bluff: 0.5, quotes: ["I bluff better than I cook, and I'm a chef!", "Read 'em and weep, pal.", "I gotta bad feeling about this flop."] },
+                { name: "Boss: Big Sal", bank: 2000, aggro: 0.7, bluff: 0.3, isBoss: true, quotes: ["You step into my alley, you play by my rules.", "I'll crush you like a stale cannoli.", "Nobody beats Big Sal! NOBODY!"] }
+            ],
+            medium: [
+                { name: "Sally 'The Shark'", bank: 2000, aggro: 0.8, bluff: 0.6, quotes: ["Blood in the water, buddy.", "Math doesn't lie. You're drawing dead.", "I take chips, not prisoners."] },
+                { name: "The Accountant", bank: 3000, aggro: 0.3, bluff: 0.1, quotes: ["Statistically, you should fold.", "Let me carry the one...", "A frivolous expenditure of chips."] },
+                { name: "Boss: Don Rigatoni", bank: 5000, aggro: 0.6, bluff: 0.8, isBoss: true, quotes: ["This whole casino belongs to me.", "You got lucky, kid. Luck runs out.", "I'm gonna make you a bet you can't refuse."] }
+            ],
+            hard: [
+                { name: "The Cleaner", bank: 5000, aggro: 0.9, bluff: 0.2, quotes: ["I'm here to wipe you out.", "No mess, just business.", "Consider your stack eliminated."] },
+                { name: "Lady Luck", bank: 7500, aggro: 0.5, bluff: 0.9, quotes: ["The deck loves me.", "I don't need cards, I just need you to fold.", "Oops, did I win again?"] },
+                { name: "Boss: The Capo", bank: 10000, aggro: 1.0, bluff: 0.5, isBoss: true, quotes: ["I built this syndicate with a deck of cards and a loaded gun.", "You have no idea what you're up against.", "End of the line. The house always wins."] }
+            ]
+        };
+
+        /* ==========================================================================
+           SYSTEMS & STATE
+           ========================================================================== */
+        let GAME = {
+            saveData: { unlocks: [], stats: { handsWon: 0, bossesBeat: 0 } },
+            vol: 0.5,
+            crt: true,
+            currentLadder: null,
+            currentOpponentIdx: 0,
+            playerChar: null,
+            
+            // Poker State
+            deck: [],
+            community: [],
+            pot: 0,
+            currentBet: 0,
+            pChips: 0,
+            eChips: 0,
+            pBet: 0,
+            eBet: 0,
+            pCards: [],
+            eCards: [],
+            state: 'idle', // idle, preflop, flop, turn, river, showdown
+            turn: 'player'
+        };
+
+        // Audio System (Web Audio API Synthesizer)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playTone(freq, type, duration, volMod=1) {
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            
+            gain.gain.setValueAtTime(GAME.vol * volMod, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function sfxChip() { playTone(2000 + Math.random()*500, 'sine', 0.1, 0.5); setTimeout(()=>playTone(2500, 'sine', 0.1, 0.5), 50); }
+        function sfxCard() { playTone(150, 'noise', 0.1, 0.3); } // using low square as pseudo-noise
+        function sfxWin() { [300, 400, 500, 600, 800].forEach((f,i) => setTimeout(()=>playTone(f, 'square', 0.2), i*100)); }
+        function sfxLose() { [300, 250, 200, 150].forEach((f,i) => setTimeout(()=>playTone(f, 'sawtooth', 0.3), i*150)); }
+        function sfxDramatic() { playTone(50, 'sawtooth', 2.0, 2.0); playTone(60, 'square', 2.0, 1.5); document.body.classList.add('shake-heavy'); setTimeout(()=>document.body.classList.remove('shake-heavy'), 600); }
+
+        // LocalStorage
+        function loadSave() {
+            const s = localStorage.getItem('kingOfTheCardsSave');
+            if(s) GAME.saveData = JSON.parse(s);
+            updateRoster();
+        }
+        function saveGame() { localStorage.setItem('kingOfTheCardsSave', JSON.stringify(GAME.saveData)); }
+        function clearSave() { localStorage.removeItem('kingOfTheCardsSave'); GAME.saveData = { unlocks: [], stats: { handsWon: 0, bossesBeat: 0 } }; updateRoster(); alert("Save Cleared. The feds found nothing."); }
+
+        // Konami Code
+        let konamiCode = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+        let konamiIdx = 0;
+        document.addEventListener('keydown', (e) => {
+            if (e.key === konamiCode[konamiIdx]) {
+                konamiIdx++;
+                if (konamiIdx === konamiCode.length) {
+                    if(!GAME.saveData.unlocks.includes('cheat')) {
+                        GAME.saveData.unlocks.push('cheat');
+                        saveGame();
+                        triggerDramaticText("CHEAT CODE ACTIVATED");
+                        sfxWin();
+                        updateRoster();
+                    }
+                    konamiIdx = 0;
+                }
+            } else { konamiIdx = 0; }
+        });
+
+        /* ==========================================================================
+           UI & RENDERING
+           ========================================================================== */
+        function changeScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            if(id === 'gallery-screen') populateGallery();
+        }
+
+        function updateVolume(val) { GAME.vol = val / 100; document.getElementById('vol-val').innerText = val; }
+        function toggleCRT() { GAME.crt = !GAME.crt; document.getElementById('crt-filter').style.display = GAME.crt ? 'block' : 'none'; }
+
+        function triggerDramaticText(text) {
+            const dt = document.getElementById('dramatic-text');
+            dt.innerText = text;
+            dt.classList.remove('dramatic-anim');
+            void dt.offsetWidth; // trigger reflow
+            dt.classList.add('dramatic-anim');
+            sfxDramatic();
+        }
+
+        function showDialogue(speaker, text) {
+            const box = document.getElementById('dialogue-box');
+            document.getElementById('dialogue-speaker').innerText = speaker;
+            document.getElementById('dialogue-text').innerText = `"${text}"`;
+            box.style.display = 'block';
+            playTone(400, 'square', 0.1);
+            setTimeout(() => { box.style.display = 'none'; }, 4000);
+        }
+
+        // Particle System
+        const canvas = document.getElementById('fx-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        window.addEventListener('resize', resize); resize();
+
+        function spawnParticles(x, y, color) {
+            for(let i=0; i<30; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10,
+                    life: 1.0, color: color
+                });
+            }
+        }
+        function drawParticles() {
+            ctx.clearRect(0,0, canvas.width, canvas.height);
+            for(let i=particles.length-1; i>=0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.vy += 0.2; p.life -= 0.02;
+                if(p.life <= 0) { particles.splice(i, 1); continue; }
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            }
+            ctx.globalAlpha = 1.0;
+            requestAnimationFrame(drawParticles);
+        }
+        drawParticles();
+
+        /* ==========================================================================
+           ROSTER & SETUP
+           ========================================================================== */
+        function updateRoster() {
+            const grid = document.getElementById('roster');
+            grid.innerHTML = '';
+            CHARACTERS.forEach(c => {
+                const btn = document.createElement('div');
+                const isUnlocked = !c.locked || GAME.saveData.unlocks.includes(c.unlockReq);
+                btn.className = `char-card ${isUnlocked ? '' : 'locked'}`;
+                btn.innerHTML = `<div class="char-avatar">${isUnlocked ? c.icon : '❓'}</div><h3>${isUnlocked ? c.name : '???'}</h3>`;
+                if(isUnlocked) {
+                    btn.onclick = () => { GAME.playerChar = c; changeScreen('poker-screen'); initMatch(); };
+                }
+                grid.appendChild(btn);
+            });
+        }
+
+        function populateGallery() {
+            const list = document.getElementById('bios-list');
+            list.innerHTML = '';
+            CHARACTERS.forEach(c => {
+                const isUnlocked = !c.locked || GAME.saveData.unlocks.includes(c.unlockReq);
+                if(isUnlocked) list.innerHTML += `<div style="margin-bottom:15px;"><strong>${c.icon} ${c.name}</strong><br><span style="color:#aaa;">${c.bio}</span></div>`;
+            });
+        }
+
+        function startLadder(diff) {
+            GAME.currentLadder = LADDERS[diff];
+            GAME.currentOpponentIdx = 0;
+            changeScreen('char-select-screen');
+            updateRoster();
+        }
+
+        /* ==========================================================================
+           POKER ENGINE
+           ========================================================================== */
+        function createDeck() {
+            let deck = [];
+            for(let s of SUITS) for(let v of VALUES) deck.push({s, v});
+            // Fisher-Yates shuffle
+            for(let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+
+        function renderCard(cardData, hidden=false) {
+            const el = document.createElement('div');
+            el.className = 'card card-anim';
+            if(hidden) {
+                el.classList.add('hidden');
+                el.innerText = 'X';
+            } else {
+                el.classList.add(cardData.s === '♥' || cardData.s === '♦' ? 'red' : 'black');
+                el.innerHTML = `${cardData.v}<br>${cardData.s}`;
+            }
+            sfxCard();
+            return el;
+        }
+
+        function updateTableUI() {
+            document.getElementById('player-chips').innerText = GAME.pChips;
+            document.getElementById('enemy-chips').innerText = GAME.eChips;
+            document.getElementById('pot-amount').innerText = GAME.pot;
+            
+            const opp = GAME.currentLadder[GAME.currentOpponentIdx];
+            document.getElementById('enemy-name').innerText = opp.name;
+            document.getElementById('player-name').innerText = GAME.playerChar.name;
+            
+            document.getElementById('player-action').innerText = `Bet: $${GAME.pBet}`;
+            document.getElementById('enemy-action').innerText = `Bet: $${GAME.eBet}`;
+        }
+
+        function setControls(enabled) {
+            const c = document.getElementById('poker-controls');
+            c.style.display = enabled ? 'flex' : 'none';
+            if(enabled) {
+                const callAmt = GAME.eBet - GAME.pBet;
+                document.getElementById('btn-call').innerText = callAmt > 0 ? `Call ($${callAmt})` : "Check";
+                document.getElementById('btn-raise').disabled = GAME.pChips <= callAmt;
+            }
+        }
+
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+        async function initMatch() {
+            const opp = GAME.currentLadder[GAME.currentOpponentIdx];
+            GAME.eChips = opp.bank;
+            GAME.pChips = GAME.currentLadder[0].bank; // Reset player stack per opponent for simplicity/balance in arcade mode
+            
+            triggerDramaticText("VS " + opp.name.toUpperCase());
+            await sleep(2000);
+            startHand();
+        }
+
+        async function startHand() {
+            if(GAME.pChips <= 0) { alert("You went bust! The mob took your shoes."); changeScreen('title-screen'); return; }
+            if(GAME.eChips <= 0) { await beatOpponent(); return; }
+
+            GAME.deck = createDeck();
+            GAME.community = [];
+            GAME.pot = 0;
+            GAME.pBet = 0; GAME.eBet = 0;
+            GAME.currentBet = 0;
+            
+            document.getElementById('community-cards').innerHTML = '';
+            document.getElementById('player-cards').innerHTML = '';
+            document.getElementById('enemy-cards').innerHTML = '';
+            
+            updateTableUI();
+            
+            // Blinds (simplified)
+            let sb = 10, bb = 20;
+            GAME.pChips -= bb; GAME.pBet = bb;
+            GAME.eChips -= sb; GAME.eBet = sb;
+            GAME.pot = sb + bb;
+            GAME.currentBet = bb;
+
+            // Deal pockets
+            GAME.pCards = [GAME.deck.pop(), GAME.deck.pop()];
+            GAME.eCards = [GAME.deck.pop(), GAME.deck.pop()];
+
+            document.getElementById('player-cards').appendChild(renderCard(GAME.pCards[0]));
+            await sleep(200);
+            document.getElementById('player-cards').appendChild(renderCard(GAME.pCards[1]));
+            await sleep(200);
+            
+            document.getElementById('enemy-cards').appendChild(renderCard(GAME.eCards[0], true));
+            await sleep(200);
+            document.getElementById('enemy-cards').appendChild(renderCard(GAME.eCards[1], true));
+
+            GAME.state = 'preflop';
+            updateTableUI();
+            
+            // Random banter
+            const opp = GAME.currentLadder[GAME.currentOpponentIdx];
+            if(Math.random() > 0.5) showDialogue(opp.name, opp.quotes[Math.floor(Math.random()*opp.quotes.length)]);
+
+            nextTurn('player');
+        }
+
+        async function nextTurn(actor) {
+            updateTableUI();
+            if(GAME.pChips === 0 || GAME.eChips === 0) {
+                // All in, fast forward
+                await sleep(1000);
+                advancePhase();
+                return;
+            }
+
+            if(actor === 'player') {
+                setControls(true);
+            } else {
+                setControls(false);
+                await sleep(1000 + Math.random()*1000); // AI thinking
+                processAI();
+            }
+        }
+
+        async function processAI() {
+            const opp = GAME.currentLadder[GAME.currentOpponentIdx];
+            const callAmt = GAME.pBet - GAME.eBet;
+            
+            // Very basic AI logic based on stats
+            let handStrength = Math.random(); // Placeholder for actual evaluation during play
+            let decision = Math.random();
+
+            if (decision < opp.bluff * 0.3) {
+                // Bluff Raise
+                let r = Math.min(GAME.eChips, callAmt + 50);
+                aiAction('raise', r);
+            } else if (callAmt > 0 && handStrength < 0.2 && decision > opp.aggro) {
+                aiAction('fold');
+            } else if (callAmt === 0 && decision < opp.aggro * 0.5) {
+                let r = Math.min(GAME.eChips, 20);
+                aiAction('raise', r);
+            } else {
+                aiAction('call');
+            }
+        }
+
+        async function aiAction(act, amount=0) {
+            const opp = GAME.currentLadder[GAME.currentOpponentIdx];
+            const callAmt = GAME.pBet - GAME.eBet;
+
+            if(act === 'fold') {
+                showDialogue(opp.name, "I fold. Disgusting.");
+                awardPot('player');
+            } else if (act === 'call') {
+                if(callAmt > 0) {
+                    let actualCall = Math.min(GAME.eChips, callAmt);
+                    GAME.eChips -= actualCall; GAME.eBet += actualCall; GAME.pot += actualCall;
+                    sfxChip();
+                    document.getElementById('enemy-action').innerText = "Calls";
+                } else {
+                    document.getElementById('enemy-action').innerText = "Checks";
+                }
+                updateTableUI();
+                await sleep(1000);
+                advancePhase();
+            } else if (act === 'raise') {
+                let actualRaise = Math.min(GAME.eChips, callAmt + amount);
+                GAME.eChips -= actualRaise; GAME.eBet += actualRaise; GAME.pot += actualRaise;
+                GAME.currentBet = GAME.eBet;
+                sfxChip();
+                document.getElementById('enemy-action').innerText = `Raises to $${GAME.eBet}`;
+                triggerDramaticText("RAISE!");
+                updateTableUI();
+                await sleep(1000);
+                nextTurn('player'); // Back to player
+            }
+        }
+
+        window.playerAction = async function(act) {
+            setControls(false);
+            const callAmt = GAME.eBet - GAME.pBet;
+
+            if(act === 'fold') {
+                awardPot('enemy');
+            } else if (act === 'call') {
+                if(callAmt > 0) {
+                    let actualCall = Math.min(GAME.pChips, callAmt);
+                    GAME.pChips -= actualCall; GAME.pBet += actualCall; GAME.pot += actualCall;
+                    sfxChip();
+                }
+                updateTableUI();
+                if(GAME.pBet === GAME.eBet || GAME.pChips === 0) {
+                    await sleep(500);
+                    advancePhase();
+                } else {
+                    nextTurn('enemy');
+                }
+            } else if (act === 'raise') {
+                let raiseAmt = callAmt + 50; // Fixed raise amount for simplicity
+                let actualRaise = Math.min(GAME.pChips, raiseAmt);
+                GAME.pChips -= actualRaise; GAME.pBet += actualRaise; GAME.pot += actualRaise;
+                GAME.currentBet = GAME.pBet;
+                sfxChip();
+                document.body.classList.add('shake');
+                setTimeout(()=>document.body.classList.remove('shake'), 400);
+                updateTableUI();
+                nextTurn('enemy');
+            }
+        }
+
+        async function advancePhase() {
+            GAME.pBet = 0; GAME.eBet = 0; GAME.currentBet = 0;
+            document.getElementById('player-action').innerText = "";
+            document.getElementById('enemy-action').innerText = "";
+            
+            const comm = document.getElementById('community-cards');
+            
+            if(GAME.state === 'preflop') {
+                GAME.state = 'flop';
+                for(let i=0; i<3; i++) { GAME.community.push(GAME.deck.pop()); comm.appendChild(renderCard(GAME.community[i])); await sleep(200); }
+                nextTurn('player');
+            } else if (GAME.state === 'flop') {
+                GAME.state = 'turn';
+                GAME.community.push(GAME.deck.pop()); comm.appendChild(renderCard(GAME.community[3])); await sleep(200);
+                nextTurn('player');
+            } else if (GAME.state === 'turn') {
+                GAME.state = 'river';
+                GAME.community.push(GAME.deck.pop()); comm.appendChild(renderCard(GAME.community[4])); await sleep(200);
+                nextTurn('player');
+            } else if (GAME.state === 'river' || GAME.state === 'all-in') {
+                showdown();
+            }
+        }
+
+        // Poker Hand Evaluator (Compact)
+        function evalHand(pockets, community) {
+            const cards = [...pockets, ...community];
+            if(cards.length < 5) return { score: 0, name: "High Card" };
+            
+            const valMap = {'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'T':10,'J':11,'Q':12,'K':13,'A':14};
+            let vals = cards.map(c => valMap[c.v]).sort((a,b)=>b-a);
+            let suits = cards.map(c => c.s);
+            
+            let flush = false, straight = false;
+            let suitCounts = {'♠':0,'♥':0,'♦':0,'♣':0};
+            suits.forEach(s => suitCounts[s]++);
+            let flushSuit = Object.keys(suitCounts).find(k => suitCounts[k] >= 5);
+            if(flushSuit) flush = true;
+
+            let uniqueVals = [...new Set(vals)];
+            let straightHigh = 0;
+            for(let i=0; i<=uniqueVals.length-5; i++) {
+                if(uniqueVals[i] - uniqueVals[i+4] === 4) { straight = true; straightHigh = uniqueVals[i]; break; }
+            }
+            // Wheel straight (A-5)
+            if(!straight && uniqueVals.includes(14) && uniqueVals.includes(5) && uniqueVals.includes(4) && uniqueVals.includes(3) && uniqueVals.includes(2)) { straight = true; straightHigh = 5; }
+
+            let counts = {};
+            vals.forEach(v => counts[v] = (counts[v]||0)+1);
+            let freqs = Object.values(counts).sort((a,b)=>b-a);
+            
+            let score = 0; let name = "High Card";
+            if(straight && flush) { score = 800 + straightHigh; name = "Straight Flush"; }
+            else if(freqs[0] === 4) { score = 700 + parseInt(Object.keys(counts).find(k=>counts[k]===4)); name = "Four of a Kind"; }
+            else if(freqs[0] === 3 && freqs[1] >= 2) { score = 600 + parseInt(Object.keys(counts).find(k=>counts[k]===3)); name = "Full House"; }
+            else if(flush) { score = 500 + vals[0]; name = "Flush"; }
+            else if(straight) { score = 400 + straightHigh; name = "Straight"; }
+            else if(freqs[0] === 3) { score = 300 + parseInt(Object.keys(counts).find(k=>counts[k]===3)); name = "Three of a Kind"; }
+            else if(freqs[0] === 2 && freqs[1] === 2) { score = 200 + parseInt(Object.keys(counts).find(k=>counts[k]===2)); name = "Two Pair"; }
+            else if(freqs[0] === 2) { score = 100 + parseInt(Object.keys(counts).find(k=>counts[k]===2)); name = "Pair"; }
+            else { score = vals[0]; }
+
+            return { score, name };
+        }
+
+        async function showdown() {
+            setControls(false);
+            
+            // Reveal enemy cards
+            const ec = document.getElementById('enemy-cards');
+            ec.innerHTML = '';
+            ec.appendChild(renderCard(GAME.eCards[0]));
+            ec.appendChild(renderCard(GAME.eCards[1]));
+            sfxDramatic();
+
+            await sleep(1000);
+
+            const pRes = evalHand(GAME.pCards, GAME.community);
+            const eRes = evalHand(GAME.eCards, GAME.community);
+
+            showDialogue("Announcer", `Player shows ${pRes.name}. Boss shows ${eRes.name}.`);
+            await sleep(2000);
+
+            if(pRes.score > eRes.score) {
+                triggerDramaticText(pRes.name.toUpperCase() + "!");
+                await sleep(1500);
+                awardPot('player');
+            } else if (eRes.score > pRes.score) {
+                triggerDramaticText("BOSS WINS WITH " + eRes.name.toUpperCase());
+                await sleep(1500);
+                awardPot('enemy');
+            } else {
+                triggerDramaticText("CHOP IT UP! (SPLIT POT)");
+                await sleep(1500);
+                GAME.pChips += Math.floor(GAME.pot/2);
+                GAME.eChips += Math.ceil(GAME.pot/2);
+                GAME.pot = 0;
+                startHand();
+            }
+        }
+
+        async function awardPot(winner) {
+            spawnParticles(window.innerWidth/2, window.innerHeight/2, '#d4af37');
+            if(winner === 'player') {
+                GAME.pChips += GAME.pot;
+                sfxWin();
+                showDialogue(GAME.playerChar.name, "Read 'em and weep.");
+            } else {
+                GAME.eChips += GAME.pot;
+                sfxLose();
+                const opp = GAME.currentLadder[GAME.currentOpponentIdx];
+                showDialogue(opp.name, "Better luck next time, kid.");
+            }
+            GAME.pot = 0;
+            updateTableUI();
+            await sleep(3000);
+            startHand();
+        }
+
+        async function beatOpponent() {
+            sfxWin();
+            const opp = GAME.currentLadder[GAME.currentOpponentIdx];
+            triggerDramaticText("KNOCKOUT!");
+            await sleep(2000);
+            
+            if(opp.isBoss) {
+                startMinigame();
+            } else {
+                GAME.currentOpponentIdx++;
+                showDialogue("Announcer", "Moving to the next table...");
+                await sleep(2000);
+                initMatch();
+            }
+        }
+
+        /* ==========================================================================
+           BOSS MINIGAMES (Comedic Finishers)
+           ========================================================================== */
+        let mgInterval;
+        function startMinigame() {
+            changeScreen('minigame-screen');
+            const opp = GAME.currentLadder[GAME.currentOpponentIdx];
+            document.getElementById('mg-ui').innerText = `${opp.name} refuses to pay! Mash SPACE to beat it out of him!`;
+            
+            let bossHP = 100;
+            let playerX = 50;
+            const p = document.getElementById('mg-p');
+            const b = document.getElementById('mg-b');
+            
+            p.style.left = playerX + 'px';
+            b.style.right = '50px';
+            b.style.transform = 'scale(1)';
+
+            const mashHandler = (e) => {
+                if(e.code === 'Space') {
+                    playerX += 20;
+                    p.style.left = playerX + 'px';
+                    playTone(200, 'square', 0.1);
+                    spawnParticles(window.innerWidth/2 + playerX, window.innerHeight/2, '#fff');
+
+                    if(playerX > 600) {
+                        // Hit boss
+                        bossHP -= 20;
+                        playerX = 500; // bounce back
+                        b.style.transform = `scale(${bossHP/100})`;
+                        sfxDramatic();
+                        document.getElementById('minigame-container').classList.add('shake');
+                        setTimeout(()=>document.getElementById('minigame-container').classList.remove('shake'), 200);
+
+                        if(bossHP <= 0) {
+                            window.removeEventListener('keydown', mashHandler);
+                            finishMinigame();
+                        }
+                    }
+                }
+            };
+            window.addEventListener('keydown', mashHandler);
+        }
+
+        async function finishMinigame() {
+            document.getElementById('mg-ui').innerText = "HE DIVED OUT THE WINDOW!";
+            const b = document.getElementById('mg-b');
+            b.style.transition = "all 1s ease-in";
+            b.style.transform = "translate(500px, -500px) rotate(720deg)"; // fly away
+            playTone(800, 'sine', 1.0); // slide whistle effect conceptually
+            await sleep(1500);
+            document.getElementById('mg-next-btn').style.display = 'block';
+        }
+
+        function endLadder() {
+            document.getElementById('mg-next-btn').style.display = 'none';
+            GAME.saveData.stats.bossesBeat++;
+            
+            // Unlocks
+            let diffStr = '';
+            if(GAME.currentLadder === LADDERS.easy) { diffStr = 'easy'; if(!GAME.saveData.unlocks.includes('easy')) GAME.saveData.unlocks.push('easy'); }
+            if(GAME.currentLadder === LADDERS.medium) { diffStr = 'medium'; if(!GAME.saveData.unlocks.includes('medium')) GAME.saveData.unlocks.push('medium'); }
+            if(GAME.currentLadder === LADDERS.hard) { diffStr = 'hard'; if(!GAME.saveData.unlocks.includes('hard')) GAME.saveData.unlocks.push('hard'); }
+            
+            saveGame();
+            triggerDramaticText("NEW CHAMPION!");
+            sfxWin();
+            setTimeout(() => { changeScreen('title-screen'); }, 4000);
+        }
+
+        /* INIT */
+        window.onload = () => { loadSave(); };
+
+    </script>
+</body>
+</html>
